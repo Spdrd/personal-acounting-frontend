@@ -63,6 +63,16 @@ void main() {
     expect(store.token, isNull);
   });
 
+  test('al abrir la app avisa si la sesión guardada ya no es válida', () async {
+    store = MemoryStore('viejo');
+    expect(await build(server).restoreSession(), isFalse);
+    expect(expired, isTrue);
+
+    store = MemoryStore();
+    expect(await build(server).restoreSession(), isFalse);
+    expect(expired, isFalse, reason: 'sin sesión guardada no hay nada que avisar');
+  });
+
   test('sin conexión se conserva la sesión', () async {
     store = MemoryStore('r0');
     final api = build((_) async => throw http.ClientException('sin red'));

@@ -69,7 +69,7 @@ class ApiClient {
     // Otra petición pudo renovar el token mientras esta esperaba.
     if (_accessToken == null || _accessToken == used) {
       if (!await _refresh()) {
-        onSessionExpired?.call();
+        onSessionExpired?.call(); // También cubre que no hubiera token guardado.
         throw const ApiException('Tu sesión caducó. Inicia sesión de nuevo.', statusCode: 401);
       }
     }
@@ -91,6 +91,7 @@ class ApiClient {
       if (e.statusCode != 401) rethrow;
       _accessToken = null;
       await tokens.clear();
+      onSessionExpired?.call();
       return false;
     }
   }
