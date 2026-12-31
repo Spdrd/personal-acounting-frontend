@@ -4,11 +4,13 @@ import '../api/models.dart';
 import '../app_state.dart';
 import '../dates.dart';
 import '../money.dart';
+import '../projection.dart';
 import '../theme.dart';
 import '../widgets/editor.dart';
 import '../widgets/loader.dart';
 import '../widgets/money_strip.dart';
 import '../widgets/month_picker.dart';
+import '../widgets/projection_section.dart';
 import 'pockets_page.dart';
 import 'recurrent_page.dart';
 import 'transactions_page.dart';
@@ -27,18 +29,42 @@ class _SummaryPageState extends State<SummaryPage> {
   Widget build(BuildContext context) => Loader(
     deps: _month,
     load: (api) async {
+      final frecuencies = AppScope.read(context).frecuencies;
       final day = today();
+      final current = DateTime(day.year, day.month);
+      final next = DateTime(day.year, day.month + 1);
+      // La proyección siempre es de este mes y el próximo, aunque se consulte otro.
+      final months = {_month, current, next}.toList();
       final results = await Future.wait([
-        api.get('/summary', {'month': toApiDate(_month)}),
         api.get('/pockets', {'includeInactive': 'true'}),
         api.get('/budgets', {'month': toApiDate(_month)}),
-        api.get('/recurrent-payments', {'dueUntil': toApiDate(DateTime(day.year, day.month, day.day + 7))}),
+        api.get('/recurrent-payments'),
+        for (final m in months) api.get('/summary', {'month': toApiDate(m)}),
       ]);
+      final payments = [for (final j in results[2]) RecurrentPayment.fromJson(j)];
+      final summaries = {
+        for (final (i, m) in months.indexed)
+          m: [for (final j in results[3 + i]['currencies']) CurrencySummary.fromJson(j)],
+      };
+      final dueLimit = DateTime(day.year, day.month, day.day + 7);
       return (
-        currencies: [for (final j in results[0]['currencies']) CurrencySummary.fromJson(j)],
-        pockets: [for (final j in results[1]) Pocket.fromJson(j)],
-        budgets: [for (final j in results[2]) Budget.fromJson(j)],
-        due: [for (final j in results[3]) RecurrentPayment.fromJson(j)],
+        currencies: summaries[_month]!,
+        pockets: [for (final j in results[0]) Pocket.fromJson(j)],
+        budgets: [for (final j in results[1]) Budget.fromJson(j)],
+        due: payments.where((p) => !p.nextPaymentDate.isAfter(dueLimit)).toList(),
+        projections: {
+          for (final code in {
+            for (final c in [...summaries[current]!, ...summaries[next]!]) c.currencyCode,
+            for (final p in payments) p.currencyCode,
+          })
+            code: project(
+              month: current,
+              current: summaries[current]!.where((c) => c.currencyCode == code).firstOrNull,
+              next: summaries[next]!.where((c) => c.currencyCode == code).firstOrNull,
+              payments: payments.where((p) => p.currencyCode == code),
+              frecuencies: frecuencies,
+            ),
+        },
       );
     },
     builder: (context, data) {
@@ -64,6 +90,15 @@ class _SummaryPageState extends State<SummaryPage> {
           if (data.due.isNotEmpty) ...[
             Text('Pagos pendientes', style: Theme.of(context).textTheme.titleLarge),
             for (final payment in data.due) RecurrentTile(payment: payment),
+            const SizedBox(height: 32),
+          ],
+          if (data.projections.isNotEmpty) ...[
+            Text('Proyección', style: Theme.of(context).textTheme.titleLarge),
+            const Text(
+              'Tu dinero total al cierre de cada mes, bolsillos incluidos. Solo cuenta ingresos ya registrados.',
+            ),
+            for (final MapEntry(key: code, value: months) in data.projections.entries)
+              ProjectionSection(currencyCode: code, months: months, showCurrency: data.projections.length > 1),
             const SizedBox(height: 32),
           ],
           Transform.translate(

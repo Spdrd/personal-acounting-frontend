@@ -47,4 +47,5 @@ flutter test
 - `lib/app_state.dart`: sesión, catálogos y aviso de cambios.
 - `lib/pages`: una pantalla por archivo, con sus formularios.
 - `lib/widgets`: piezas compartidas.
+- `lib/projection.dart`: gasto previsto y saldo final de este mes y el próximo.
 - `lib/money.dart`: montos enteros en la unidad mínima, sin decimales binarios.

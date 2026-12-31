@@ -10,13 +10,34 @@ class Currency {
 }
 
 class PaymentFrecuency {
-  PaymentFrecuency.fromJson(Json j) : id = j['id'], name = j['name'];
+  PaymentFrecuency.fromJson(Json j)
+    : id = j['id'],
+      name = j['name'],
+      intervalUnit = j['intervalUnit'],
+      intervalCount = j['intervalCount'];
 
   final int id;
   final String name;
+  final String intervalUnit;
+  final int intervalCount;
+
+  /// Vencimiento que sigue a [from], con las mismas reglas que la API.
+  DateTime next(DateTime from) => switch (intervalUnit) {
+    'day' => DateTime(from.year, from.month, from.day + intervalCount),
+    'week' => DateTime(from.year, from.month, from.day + 7 * intervalCount),
+    'month' => _addMonths(from, intervalCount),
+    'year' => _addMonths(from, 12 * intervalCount),
+    _ => throw StateError('Unidad de intervalo desconocida: $intervalUnit'),
+  };
+
+  /// Si el mes de destino es más corto, usa su último día.
+  static DateTime _addMonths(DateTime from, int months) {
+    final lastDay = DateTime(from.year, from.month + months + 1, 0).day;
+    return DateTime(from.year, from.month + months, from.day < lastDay ? from.day : lastDay);
+  }
 }
 
-/// Ids fijos definidos en database/02_seed.sql.
+/// Ids fijos definidos en database/seed.sql.
 abstract final class TransactionTypes {
   static const income = 1;
   static const expense = 2;
